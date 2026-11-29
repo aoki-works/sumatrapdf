@@ -247,6 +247,8 @@ static const char* HandleSelectCmd(const char* cmd, bool* ack) {
             curcmd = next;
         }
         tab->markers->selectWords(win, words);
+        // CPS Lab: frame the words found by this search (cleared by DeleteOldSelectionInfo)
+        tab->cpsSelectFrame = (tab->selectionOnPage != nullptr && tab->selectionOnPage->size() > 0);
     }
     // ---------------------------------------------
     MainWindowRerender(win);

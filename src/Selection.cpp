@@ -106,6 +106,7 @@ void DeleteOldSelectionInfo(MainWindow* win, bool alsoTextSel) {
     tab->selectionOnPage = nullptr;
     if (alsoTextSel && tab->AsFixed()) {
         tab->AsFixed()->textSelection->Reset();
+        tab->cpsSelectFrame = false; // CPS Lab: real unselect also removes the red frame
     }
 }
 
@@ -198,6 +199,23 @@ void PaintSelection(MainWindow* win, HDC hdc) {
         PaintTransparentCircles(hdc, win->canvasRc, rects, parsedCol->col);
     } else {
         PaintTransparentRectangles(hdc, win->canvasRc, rects, parsedCol->col);
+    }
+
+    // CPS Lab: red frame around the words found by a DDE [Select(...)] command
+    WindowTab* tab = win->CurrentTab();
+    if (tab->cpsSelectFrame && win->mouseAction != MouseAction::SelectingText) {
+        const int kFrameWidth = 2;
+        const int kFrameInflate = 1;
+        Gdiplus::Graphics gs(hdc);
+        Gdiplus::Pen pen(Gdiplus::Color(255, 255, 0, 0), (float)kFrameWidth);
+        for (size_t i = 0; i < rects.size(); i++) {
+            Rect rc = rects.at(i);
+            rc.Inflate(kFrameInflate, kFrameInflate);
+            if (rc.Intersect(win->canvasRc).IsEmpty()) {
+                continue;
+            }
+            gs.DrawRectangle(&pen, ToGdipRect(rc));
+        }
     }
 }
 

@@ -51,6 +51,8 @@ struct WindowTab {
 
     // CpsLab
     cpslab::Markers* markers = nullptr;
+    // CPS Lab: true while selectionOnPage comes from a DDE [Select(...)] command; draws a red frame around it
+    bool cpsSelectFrame = false;
 
     TabState* tabState = nullptr; // when lazy loading
 
