@@ -502,6 +502,7 @@ Markers::~Markers() {
 }
 
 void Markers::sendSelectMessage(MainWindow* win, bool conti) {
+    tab_->cpsSelectFrame = false; // CPS Lab: set again below only if a word is sent
     if (USERAPP_DDE_SERVICE == nullptr || USERAPP_DDE_TOPIC == nullptr) {
         return;
     }
@@ -568,6 +569,8 @@ void Markers::sendSelectMessage(MainWindow* win, bool conti) {
         }
     }
     UpdateTextSelection(win, false);
+    const bool isTextSel = dm->textSelection->result.len > 0;
+    bool sentWord = false;
 
     for (auto m : markerTable) {
         StrVec selected_words;
@@ -619,7 +622,11 @@ void Markers::sendSelectMessage(MainWindow* win, bool conti) {
         }
         cmd.AppendFmt(")]");
         DDEExecute(USERAPP_DDE_SERVICE, USERAPP_DDE_TOPIC, ToWStrTemp(cmd.Get()));
+        sentWord = true;
     }
+    // CPS Lab: frame the words sent to the user app (text selection only)
+    tab_->cpsSelectFrame = sentWord && isTextSel && tab_->selectionOnPage != nullptr && tab_->selectionOnPage->size() > 0;
+    ScheduleRepaint(win, 0); // CPS Lab: the frame flag was set after the caller's repaint request
 }
 
 void Markers::parse(const char* json_file, bool& have_page_number) // read marker setup file...
