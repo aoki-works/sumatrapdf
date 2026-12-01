@@ -195,15 +195,21 @@ void PaintSelection(MainWindow* win, HDC hdc) {
 
     DisplayModel* dm = win->AsFixed();
     ParsedColor* parsedCol = GetPrefsColor(gGlobalPrefs->fixedPageUI.selectionColor);
-    if (gGlobalPrefs->circularSelectionRegion && !win->selectionRect.IsEmpty() && dm->textSelection->result.len == 0) {
+    // CPS Lab: framed words get only the red frame, no highlight fill
+    WindowTab* tab = win->CurrentTab();
+    const bool cpsFramed = tab->cpsSelectFrame && win->mouseAction != MouseAction::SelectingText;
+    if (cpsFramed) {
+        // no fill
+    } else if (gGlobalPrefs->circularSelectionRegion && !win->selectionRect.IsEmpty() &&
+               dm->textSelection->result.len == 0) {
         PaintTransparentCircles(hdc, win->canvasRc, rects, parsedCol->col);
     } else {
         PaintTransparentRectangles(hdc, win->canvasRc, rects, parsedCol->col);
     }
 
     // CPS Lab: red frame around the words found by a DDE [Select(...)] command
-    WindowTab* tab = win->CurrentTab();
-    if (tab->cpsSelectFrame && win->mouseAction != MouseAction::SelectingText) {
+    // or sent to the user app by a double click
+    if (cpsFramed) {
         const int kFrameWidth = 2;
         const int kFrameInflate = 1;
         Gdiplus::Graphics gs(hdc);
