@@ -30,6 +30,7 @@
 #include "Toolbar.h"
 #include "Translations.h"
 #include "uia/Provider.h"
+#include "cpslab/CpsLabAnnot.h" // CPS Lab
 
 SelectionOnPage::SelectionOnPage(int pageNo, const RectF* const rect) {
     this->pageNo = pageNo;
@@ -197,11 +198,13 @@ void PaintSelection(MainWindow* win, HDC hdc) {
     ParsedColor* parsedCol = GetPrefsColor(gGlobalPrefs->fixedPageUI.selectionColor);
     // CPS Lab: framed words get only the red frame, no highlight fill
     WindowTab* tab = win->CurrentTab();
-    const bool cpsFramed = tab->cpsSelectFrame && win->mouseAction != MouseAction::SelectingText;
+    const bool cpsDragging =
+        win->mouseAction == MouseAction::SelectingText || win->mouseAction == MouseAction::Selecting;
+    const bool cpsFramed = tab->cpsSelectFrame && !cpsDragging;
     if (cpsFramed) {
         // no fill
     } else if (gGlobalPrefs->circularSelectionRegion && !win->selectionRect.IsEmpty() &&
-               dm->textSelection->result.len == 0) {
+               (dm->textSelection->result.len == 0 || tab->cpsStackWords)) {
         PaintTransparentCircles(hdc, win->canvasRc, rects, parsedCol->col);
     } else {
         PaintTransparentRectangles(hdc, win->canvasRc, rects, parsedCol->col);
@@ -209,13 +212,25 @@ void PaintSelection(MainWindow* win, HDC hdc) {
 
     // CPS Lab: red frame around the words found by a DDE [Select(...)] command
     // or sent to the user app by a double click
-    if (cpsFramed) {
+    // While a Ctrl+drag adds words, keep the words already selected framed.
+    Vec<Rect> oldRects;
+    Vec<Rect>* frameList = cpsFramed ? &rects : &oldRects;
+    if (!cpsFramed && tab->cpsStackWords && tab->cpsSelectFrame && win->mouseAction == MouseAction::Selecting) {
+        Vec<SelectionOnPage>* old = SelectionOnPage::FromTextSelect(&dm->textSelection->result);
+        if (old) {
+            for (SelectionOnPage& sel : *old) {
+                oldRects.Append(sel.GetRect(dm));
+            }
+            delete old;
+        }
+    }
+    if (frameList->size() > 0) {
         const int kFrameWidth = 2;
         const int kFrameInflate = 1;
         Gdiplus::Graphics gs(hdc);
         Gdiplus::Pen pen(Gdiplus::Color(255, 255, 0, 0), (float)kFrameWidth);
-        for (size_t i = 0; i < rects.size(); i++) {
-            Rect rc = rects.at(i);
+        for (size_t i = 0; i < frameList->size(); i++) {
+            Rect rc = frameList->at(i);
             rc.Inflate(kFrameInflate, kFrameInflate);
             if (rc.Intersect(win->canvasRc).IsEmpty()) {
                 continue;
@@ -427,14 +442,23 @@ void OnSelectionEdgeAutoscroll(MainWindow* win, int x, int y) {
 
 void OnSelectionStart(MainWindow* win, int x, int y, WPARAM) {
     ReportIf(!win->AsFixed());
-    DeleteOldSelectionInfo(win, true);
+    bool isShift = IsShiftPressed();
+    bool isCtrl = IsCtrlPressed();
+
+    // CPS Lab: Ctrl+drag adds to the words already selected instead of clearing them
+    WindowTab* cpsTab = win->CurrentTab();
+    const bool cpsStack = isCtrl && !isShift && cpslab::MODE != cpslab::CpsMode::Document &&
+                          win->AsFixed()->textSelection->result.len > 0;
+    cpsTab->cpsStackWords = cpsStack;
+    if (cpsStack) {
+        DeleteOldSelectionInfo(win, false); // keeps textSelection (and the frame flag)
+    } else {
+        DeleteOldSelectionInfo(win, true);
+    }
 
     win->selectionRect = Rect(x, y, 0, 0);
     win->showSelection = true;
     win->mouseAction = MouseAction::Selecting;
-
-    bool isShift = IsShiftPressed();
-    bool isCtrl = IsCtrlPressed();
 
     // Ctrl+drag forces a rectangular selection
     if (!isCtrl || isShift) {
@@ -465,7 +489,8 @@ void OnSelectionStop(MainWindow* win, int x, int y, bool aborted) {
     }
 
     DisplayModel* dm = win->AsFixed();
-    if (gGlobalPrefs->circularSelectionRegion && dm->textSelection->result.len == 0) {
+    if (gGlobalPrefs->circularSelectionRegion &&
+        (dm->textSelection->result.len == 0 || win->CurrentTab()->cpsStackWords)) {
         // CPS Labs.
         int dx = (x - win->selectionRect.x) - win->selectionRect.dx;
         int dy = (y - win->selectionRect.y) - win->selectionRect.dy;

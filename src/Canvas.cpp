@@ -535,7 +535,8 @@ static void OnMouseMove(MainWindow* win, int x, int y, WPARAM) {
             [[fallthrough]];
         case MouseAction::Selecting: {
             win->annotationUnderCursor = nullptr;
-            if (gGlobalPrefs->circularSelectionRegion && dm->textSelection->result.len == 0) {
+            if (gGlobalPrefs->circularSelectionRegion &&
+                (dm->textSelection->result.len == 0 || win->CurrentTab()->cpsStackWords)) {
                 // CPS Lab: circular selection region grows around the start point
                 dx = (x - win->selectionRect.x) - win->selectionRect.dx;
                 dy = (y - win->selectionRect.y) - win->selectionRect.dy;
