@@ -43,6 +43,8 @@ namespace cpslab {
 WCHAR* USERAPP_DDE_SERVICE = nullptr;
 WCHAR* USERAPP_DDE_TOPIC = nullptr;
 WCHAR* USERAPP_DDE_DEBUG_TOPIC = nullptr;
+// CPS Lab: true while an area selection adds its words to the words already selected
+static bool gCpsStackWords = false;
 WCHAR* PDFSYNC_DDE_SERVICE = nullptr;
 WCHAR* PDFSYNC_DDE_TOPIC = nullptr;
 //CpsMode MODE = CpsMode::Document;
@@ -491,6 +493,9 @@ Markers::~Markers() {
 
 void Markers::sendSelectMessage(MainWindow* win, bool conti) {
     tab_->cpsSelectFrame = false; // CPS Lab: set again below only if a word is sent
+    const bool stacking = tab_->cpsStackWords; // CPS Lab: Ctrl+drag adds to the selected words
+    tab_->cpsStackWords = false;
+    conti = conti || stacking;
     if (USERAPP_DDE_SERVICE == nullptr || USERAPP_DDE_TOPIC == nullptr) {
         return;
     }
@@ -512,10 +517,11 @@ void Markers::sendSelectMessage(MainWindow* win, bool conti) {
         m->assoc_cells.Reset();
     }
 
+    gCpsStackWords = stacking;
     for (SelectionOnPage& sel : *tab_->selectionOnPage) {
         char* text;
         Rect regionI = sel.rect.Round();
-        bool isTextOnlySelectionOut = dm->textSelection->result.len > 0;
+        bool isTextOnlySelectionOut = win->mouseAction != MouseAction::Selecting && dm->textSelection->result.len > 0;
         if (isTextOnlySelectionOut) {
             // Selected by w-click.
             WCHAR* s = dm->textSelection->ExtractText(sep);
@@ -556,6 +562,7 @@ void Markers::sendSelectMessage(MainWindow* win, bool conti) {
             str::Free(text);
         }
     }
+    gCpsStackWords = false;
     UpdateTextSelection(win, false);
     const bool isTextSel = dm->textSelection->result.len > 0;
     bool sentWord = false;
@@ -613,7 +620,7 @@ void Markers::sendSelectMessage(MainWindow* win, bool conti) {
         sentWord = true;
     }
     // CPS Lab: frame the words sent to the user app (text selection only)
-    tab_->cpsSelectFrame = sentWord && isTextSel && tab_->selectionOnPage != nullptr && tab_->selectionOnPage->size() > 0;
+    tab_->cpsSelectFrame = (sentWord || stacking) && isTextSel && tab_->selectionOnPage != nullptr && tab_->selectionOnPage->size() > 0;
     ScheduleRepaint(win, 0); // CPS Lab: the frame flag was set after the caller's repaint request
 }
 
@@ -1009,7 +1016,7 @@ const WCHAR* SelectWordAt(const DisplayModel* dm, int pageNo, const WCHAR* pageT
     rect = coords[end - pageText - 1]; // boundary rectangle of end letter.
     px = rect.x + rect.dx;
     py = rect.y + rect.dy / 2.0;
-    dm->textSelection->SelectUpTo(pageNo, px, py, !result.IsEmpty());
+    dm->textSelection->SelectUpTo(pageNo, px, py, !result.IsEmpty() || gCpsStackWords);
     /* */
     if (markers != nullptr) {
         Rect r = dm->textSelection->result.rects[dm->textSelection->result.len - 1];

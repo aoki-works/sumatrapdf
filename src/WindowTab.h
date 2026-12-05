@@ -53,6 +53,9 @@ struct WindowTab {
     cpslab::Markers* markers = nullptr;
     // CPS Lab: true while selectionOnPage comes from a DDE [Select(...)] command; draws a red frame around it
     bool cpsSelectFrame = false;
+    // CPS Lab: true from the start of a Ctrl+drag area selection that adds to the words already selected
+    // until the words are sent to the user app
+    bool cpsStackWords = false;
 
     TabState* tabState = nullptr; // when lazy loading
 

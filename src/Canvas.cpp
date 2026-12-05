@@ -406,7 +406,8 @@ static void OnMouseMove(MainWindow* win, int x, int y, WPARAM) {
             [[fallthrough]];
         case MouseAction::Selecting: {
             win->annotationUnderCursor = nullptr;
-            if (gGlobalPrefs->circularSelectionRegion and dm->textSelection->result.len == 0) {
+            if (gGlobalPrefs->circularSelectionRegion and
+                (dm->textSelection->result.len == 0 or win->CurrentTab()->cpsStackWords)) {
                 // CPS Lab.
                 dx = (x - win->selectionRect.x) - win->selectionRect.dx;
                 dy = (y - win->selectionRect.y) - win->selectionRect.dy;
